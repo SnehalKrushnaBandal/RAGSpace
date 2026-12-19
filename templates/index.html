@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAGSpace | Chat with Documents</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div class="brand">✦ RAGSPACE</div>
+        <h1>Chat with your <span>Documents.</span></h1>
+
+        <p>
+            Upload a PDF, create a vector database and get
+            intelligent answers using AI.
+        </p>
+    </header>
+
+    {% if error %}
+    <div class="alert error-alert">
+        {{ error }}
+    </div>
+    {% endif %}
+
+    <!-- STEP 1: UPLOAD DOCUMENT -->
+    <section class="card upload-card">
+        <div class="section-label">STEP 1 · UPLOAD DOCUMENT</div>
+
+        {% if uploaded_filename %}
+            <div class="document-info">
+                <div class="pdf-icon">PDF</div>
+                <div class="document-name">
+                    <h3>{{ uploaded_filename }}</h3>
+                    <p>Document uploaded successfully</p>
+                </div>
+
+                <span class="status">
+                    {% if db_ready %}Ready{% else %}Uploaded{% endif %}
+                </span>
+            </div>
+
+            {% if upload_success %}
+            <div class="success-alert" id="successMessage">
+                <span>✓</span>
+                <div>
+                    <strong>Document uploaded successfully!</strong>
+                    <p>Your PDF is ready for processing.</p>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="replace-section">
+
+                <button type="button"
+                        class="secondary-btn"
+                        id="replaceBtn">
+                    ↑ Upload New Document
+                </button>
+
+                <div class="replace-info" id="replaceInfo" hidden>
+                    <p>
+                        Uploading a new PDF will replace your current
+                        document and reset your existing chat.
+                    </p>
+
+                    <form method="POST"
+                          enctype="multipart/form-data"
+                          id="replaceForm">
+
+                        <input type="hidden"
+                               name="action"
+                               value="upload">
+
+                        <label for="pdf_file" class="upload-area">
+                            <div class="upload-icon">↑</div>
+                            <h3>Choose a new PDF file</h3>
+                            <p>Select another document from your computer</p>
+
+                            <input type="file"
+                                   name="pdf_file"
+                                   id="pdf_file"
+                                   accept=".pdf,application/pdf"
+                                   required>
+
+                            <div id="fileName" class="file-name">
+                                No file selected
+                            </div>
+                        </label>
+
+                        <button type="submit" class="primary-btn">
+                            Replace Document →
+                        </button>
+                    </form>
+                </div>
+            </div>
+        {% else %}
+
+            <h2>Upload your document</h2>
+            <p class="description">
+                Select a PDF from your computer to start chatting
+                with its content.
+            </p>
+
+            <form method="POST"
+                  enctype="multipart/form-data"
+                  id="uploadForm">
+
+                <input type="hidden"
+                       name="action"
+                       value="upload">
+
+                <label for="pdf_file" class="upload-area">
+                    <div class="upload-icon">↑</div>
+                    <h3>Choose your PDF file</h3>
+                    <p>Click to browse files from your computer</p>
+
+                    <input type="file"
+                           name="pdf_file"
+                           id="pdf_file"
+                           accept=".pdf,application/pdf"
+                           required>
+
+                    <div id="fileName" class="file-name">
+                        No file selected
+                    </div>
+                </label>
+
+                <button type="submit" class="primary-btn">
+                    Upload Document →
+                </button>
+            </form>
+        {% endif %}
+    </section>
+    {% if uploaded_filename %}
+
+    <!-- STEP 2: CREATE VECTOR DATABASE -->
+    <section class="card process-card">
+
+        <div class="section-label">STEP 2 · PROCESSING</div>
+        <h2>Create your Vector Database</h2>
+
+        <p class="description">
+            Convert your PDF content into embeddings and store them
+            in ChromaDB for intelligent retrieval.
+        </p>
+
+        <div class="process-steps">
+
+            <div><span>01</span> Extract PDF text</div>
+            <div><span>02</span> Split into chunks</div>
+            <div><span>03</span> Generate embeddings</div>
+            <div><span>04</span> Store in ChromaDB</div>
+        </div>
+        {% if not db_ready %}
+
+            <form method="POST" id="databaseForm">
+                <input type="hidden"
+                       name="action"
+                       value="create_db">
+
+                <button type="submit"
+                        class="primary-btn"
+                        id="databaseBtn">
+                    Create Vector Database →
+                </button>
+            </form>
+
+            <div class="inline-loading" id="inlineLoading">
+                <div class="small-loader"></div>
+                <div>
+                    <strong>Creating your vector database...</strong>
+                    <p>Please wait while your document is being processed.</p>
+                </div>
+            </div>
+        {% else %}
+
+            <div class="database-success">
+                <span>✓</span>
+
+                <div>
+                    <strong>Vector Database Created Successfully</strong>
+                    <p>Your document is ready for intelligent retrieval.</p>
+                </div>
+
+            </div>
+
+        {% endif %}
+
+    </section>
+
+    {% if db_ready %}
+
+    <!-- STEP 3: AI ASSISTANT -->
+    <section class="card chat-card">
+        <div class="section-label">STEP 3 · AI ASSISTANT</div>
+        <h2>Ask Questions from your Document</h2>
+        <p class="description">
+            Your document is ready. Start asking questions!
+        </p>
+
+        <div class="chat-window" id="chatWindow">
+            {% if not chat_history %}
+            <div class="welcome-message">
+                <div class="ai-icon">✦</div>
+
+                <h3>Hello! I'm your RAG Assistant.</h3>
+                <p>
+                    I've processed your document.
+                    What would you like to know?
+                </p>
+            </div>
+            {% endif %}
+            {% for message in chat_history %}
+
+            <div class="message
+                {% if message.role == 'You' %}
+                    user-message
+                {% else %}
+                    ai-message
+                {% endif %}">
+
+                <div class="message-role">
+                    {% if message.role == 'You' %}
+                        You
+                    {% else %}
+                        ✦ RAG Assistant
+                    {% endif %}
+                </div>
+
+                <p>{{ message.content }}</p>
+
+            </div>
+            {% endfor %}
+
+        </div>
+
+        <form method="POST"
+              class="chat-form"
+              id="chatForm">
+
+            <input type="hidden"
+                   name="action"
+                   value="ask">
+
+            <input type="text"
+                   name="question"
+                   id="questionInput"
+                   placeholder="Ask something about your document..."
+                   autocomplete="off"
+                   required>
+
+            <button type="submit">↑</button>
+        </form>
+    </section>
+    {% endif %}
+    {% endif %}
+
+
+    <footer>
+        Powered by LangChain · Gemini · ChromaDB · Groq
+    </footer>
+
+</div>
+
+<script>
+    // Display selected PDF filename
+    const pdfInput = document.getElementById("pdf_file");
+
+    if (pdfInput) {
+
+        pdfInput.addEventListener("change", function () {
+
+            const fileName = document.getElementById("fileName");
+
+            fileName.textContent = this.files.length
+                ? this.files[0].name
+                : "No file selected";
+        });
+    }
+
+    // Show upload success message briefly
+    const successMessage = document.getElementById("successMessage");
+
+    if (successMessage) {
+        setTimeout(() => {
+            successMessage.classList.add("hide");
+        }, 3000);
+    }
+
+    // Show replace document form
+    const replaceBtn = document.getElementById("replaceBtn");
+    const replaceInfo = document.getElementById("replaceInfo");
+
+    if (replaceBtn && replaceInfo) {
+        replaceBtn.addEventListener("click", function () {
+
+            replaceInfo.hidden = !replaceInfo.hidden;
+
+            replaceBtn.textContent = replaceInfo.hidden
+                ? "↑ Upload New Document"
+                : "Cancel";
+        });
+    }
+
+    // Confirm before replacing existing document
+    const replaceForm = document.getElementById("replaceForm");
+
+    if (replaceForm) {
+        replaceForm.addEventListener("submit", function (event) {
+
+            const confirmed = confirm(
+                "Uploading a new PDF will replace your current document " +
+                "and reset your chat. Do you want to continue?"
+            );
+
+            if (!confirmed) {
+                event.preventDefault();
+            }
+        });
+    }
+
+    // Show small loading indicator during vector creation
+    const databaseForm = document.getElementById("databaseForm");
+
+    if (databaseForm) {
+        databaseForm.addEventListener("submit", function () {
+            document.getElementById("inlineLoading").classList.add("show");
+
+            const button = document.getElementById("databaseBtn");
+
+            button.disabled = true;
+            button.textContent = "Processing...";
+        });
+    }
+
+    // Preserve page and chat scroll after asking a question
+    const chatForm = document.getElementById("chatForm");
+
+    if (chatForm) {
+        chatForm.addEventListener("submit", function () {
+
+            sessionStorage.setItem("ragPageScroll", window.scrollY);
+
+            const chatWindow = document.getElementById("chatWindow");
+
+            if (chatWindow) {
+                sessionStorage.setItem("ragChatScroll", chatWindow.scrollTop);
+            }
+        });
+    }
+
+    // Restore scroll position after page reload
+    window.addEventListener("load", function () {
+
+        const pageScroll = sessionStorage.getItem("ragPageScroll");
+        const chatScroll = sessionStorage.getItem("ragChatScroll");
+
+        if (pageScroll !== null) {
+
+            window.scrollTo(0, Number(pageScroll));
+
+            sessionStorage.removeItem("ragPageScroll");
+        }
+
+        const chatWindow = document.getElementById("chatWindow");
+        if (chatWindow && chatScroll !== null) {
+
+            chatWindow.scrollTop = Number(chatScroll);
+
+            sessionStorage.removeItem("ragChatScroll");
+        }
+    });
+</script>
+</body>
+</html>
